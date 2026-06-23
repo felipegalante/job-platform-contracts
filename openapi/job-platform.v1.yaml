@@ -1,0 +1,347 @@
+openapi: 3.1.0
+info:
+  title: Job Platform v1
+  version: 0.1.0
+  description: >-
+    Public contract for the private Job Platform: job catalog search, job detail,
+    company detail, and facets. Canonical, provider-neutral job data only — no
+    per-user overlays (saved jobs, fit scores, applications) and no ingestion,
+    connectors, or source lists. Products own the user's relationship to jobs.
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:4700
+    description: Local mock server
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /v1/health:
+    get:
+      operationId: health
+      summary: Liveness and provider identity.
+      security:
+        - {}
+      responses:
+        "200":
+          description: Health status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobPlatformHealth" }
+  /v1/jobs/search:
+    post:
+      operationId: searchJobs
+      summary: Search the job catalog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobSearchRequest" }
+      responses:
+        "200":
+          description: Search results, facets, and pagination.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobSearchResponse" }
+  /v1/jobs/{jobId}:
+    get:
+      operationId: getJob
+      summary: Canonical job detail by id.
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Job detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobDetail" }
+        "404":
+          description: Job not found.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /v1/jobs/{jobId}/similar:
+    get:
+      operationId: getSimilarJobs
+      summary: Jobs similar to the given job (empty list is valid).
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Similar jobs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobSimilarResponse" }
+  /v1/companies/{companyId}:
+    get:
+      operationId: getCompany
+      summary: Company detail by id.
+      parameters:
+        - { name: companyId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Company detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompanyDetail" }
+        "404":
+          description: Company not found.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /v1/companies/{companyId}/jobs:
+    get:
+      operationId: getCompanyJobs
+      summary: Jobs for a company.
+      parameters:
+        - { name: companyId, in: path, required: true, schema: { type: string } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - {
+            name: perPage,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
+      responses:
+        "200":
+          description: Company jobs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompanyJobsResponse" }
+        "404":
+          description: Company not found.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /v1/jobs/facets:
+    post:
+      operationId: getFacets
+      summary: Facets for a query/filter set, without result rows.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobFacetsRequest" }
+      responses:
+        "200":
+          description: Facets.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobFacetsResponse" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    JobPlatformHealth:
+      type: object
+      required: [status, provider, engineVersion]
+      properties:
+        status: { type: string, enum: [ok, degraded, unavailable] }
+        provider: { type: string }
+        engineVersion: { type: string }
+    JobPlatformError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: {}
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/JobPlatformError" }
+    JobLocation:
+      type: object
+      properties:
+        raw: { type: string }
+        city: { type: string, nullable: true }
+        region: { type: string, nullable: true }
+        country: { type: string, nullable: true }
+    Compensation:
+      type: object
+      properties:
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        currency: { type: string, nullable: true }
+        interval: { type: string, enum: [year, month, week, day, hour], nullable: true }
+    JobSource:
+      type: object
+      required: [platform, sourceJobId]
+      properties:
+        platform: { type: string }
+        sourceJobId: { type: string }
+        sourceUrl: { type: string, nullable: true }
+        confidence: { type: number, nullable: true }
+    CompanySummary:
+      type: object
+      required: [id, name, industries]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        websiteUrl: { type: string, nullable: true }
+        linkedinUrl: { type: string, nullable: true }
+        sizeMin: { type: integer, nullable: true }
+        sizeMax: { type: integer, nullable: true }
+        industries: { type: array, items: { type: string } }
+    CompanyDetail:
+      allOf:
+        - $ref: "#/components/schemas/CompanySummary"
+        - type: object
+          properties:
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    JobSummary:
+      type: object
+      required:
+        [id, title, companyId, companyName, locations, source, firstSeenAt, lastSeenAt, status]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        companyId: { type: string, nullable: true }
+        companyName: { type: string, nullable: true }
+        locations: { type: array, items: { $ref: "#/components/schemas/JobLocation" } }
+        workArrangement: { type: string, enum: [remote, hybrid, onsite, unspecified] }
+        employmentType:
+          { type: string, enum: [full_time, part_time, contract, internship, temporary, other] }
+        seniority: { type: string, nullable: true }
+        roleFamily: { type: string, nullable: true }
+        compensation: { oneOf: [{ $ref: "#/components/schemas/Compensation" }, { type: "null" }] }
+        applyUrl: { type: string, nullable: true }
+        source: { $ref: "#/components/schemas/JobSource" }
+        skills: { type: array, items: { type: string } }
+        postedAt: { type: string, nullable: true }
+        firstSeenAt: { type: string }
+        lastSeenAt: { type: string }
+        status: { type: string, enum: [active, closed, expired, unknown] }
+    JobDetail:
+      allOf:
+        - $ref: "#/components/schemas/JobSummary"
+        - type: object
+          required: [requiredSkills, preferredSkills, inferredSkills, company]
+          properties:
+            descriptionText: { type: string, nullable: true }
+            descriptionHtml: { type: string, nullable: true }
+            requiredSkills: { type: array, items: { type: string } }
+            preferredSkills: { type: array, items: { type: string } }
+            inferredSkills: { type: array, items: { type: string } }
+            company: { oneOf: [{ $ref: "#/components/schemas/CompanySummary" }, { type: "null" }] }
+    JobSearchResult:
+      allOf:
+        - $ref: "#/components/schemas/JobSummary"
+        - type: object
+          required: [score]
+          properties:
+            score: { type: number, nullable: true }
+    Facet:
+      type: object
+      required: [value, count]
+      properties:
+        value: { type: string }
+        count: { type: integer }
+    JobSearchFacets:
+      type: object
+      required:
+        [
+          companies,
+          platforms,
+          locations,
+          workArrangements,
+          employmentTypes,
+          seniorities,
+          roleFamilies,
+          skills,
+          industries,
+          companySizes,
+        ]
+      properties:
+        companies: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        platforms: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        locations: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        workArrangements: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        employmentTypes: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        seniorities: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        roleFamilies: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        skills: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        industries: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+        companySizes: { type: array, items: { $ref: "#/components/schemas/Facet" } }
+    JobLocationFilter:
+      type: object
+      properties:
+        country: { type: string }
+        region: { type: string }
+        city: { type: string }
+    JobSearchFilters:
+      type: object
+      properties:
+        titles: { type: array, items: { type: string } }
+        descriptionKeywords: { type: array, items: { type: string } }
+        companyIds: { type: array, items: { type: string } }
+        companyNames: { type: array, items: { type: string } }
+        companySizes: { type: array, items: { type: string } }
+        industries: { type: array, items: { type: string } }
+        locations: { type: array, items: { $ref: "#/components/schemas/JobLocationFilter" } }
+        workArrangements: { type: array, items: { type: string } }
+        employmentTypes: { type: array, items: { type: string } }
+        seniorities: { type: array, items: { type: string } }
+        roleFamilies: { type: array, items: { type: string } }
+        skills: { type: array, items: { type: string } }
+        requiredSkills: { type: array, items: { type: string } }
+        preferredSkills: { type: array, items: { type: string } }
+        platforms: { type: array, items: { type: string } }
+        postedAfter: { type: string }
+        postedBefore: { type: string }
+        lastSeenAfter: { type: string }
+        onlyActive: { type: boolean }
+        salaryPresent: { type: boolean }
+        salaryFloor: { type: number }
+    JobSearchRequest:
+      type: object
+      properties:
+        query: { type: string }
+        filters: { $ref: "#/components/schemas/JobSearchFilters" }
+        sort:
+          type: string
+          enum: [relevance, newest, recently_seen, company, salary, title_asc, title_desc]
+        page: { type: integer, minimum: 1 }
+        perPage: { type: integer, minimum: 1, maximum: 100 }
+        requestId: { type: string }
+    PaginationMeta:
+      type: object
+      required: [page, perPage, total]
+      properties:
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer }
+    JobSearchResponse:
+      type: object
+      required: [results, facets, pagination]
+      properties:
+        results: { type: array, items: { $ref: "#/components/schemas/JobSearchResult" } }
+        facets: { $ref: "#/components/schemas/JobSearchFacets" }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
+    JobFacetsRequest:
+      type: object
+      properties:
+        query: { type: string }
+        filters: { $ref: "#/components/schemas/JobSearchFilters" }
+        requestId: { type: string }
+    JobFacetsResponse:
+      type: object
+      required: [facets]
+      properties:
+        facets: { $ref: "#/components/schemas/JobSearchFacets" }
+    JobSimilarResponse:
+      type: object
+      required: [results]
+      properties:
+        results: { type: array, items: { $ref: "#/components/schemas/JobSummary" } }
+    CompanyJobsResponse:
+      type: object
+      required: [company, jobs, pagination]
+      properties:
+        company: { $ref: "#/components/schemas/CompanyDetail" }
+        jobs: { type: array, items: { $ref: "#/components/schemas/JobSummary" } }
+        pagination: { $ref: "#/components/schemas/PaginationMeta" }
