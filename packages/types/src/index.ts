@@ -30,6 +30,7 @@ export {
 } from "./pagination";
 
 export type { ErrorEnvelope, JobPlatformError, JobPlatformErrorCode } from "./errors";
+export { isRetryableJobPlatformError } from "./errors";
 
 export type { JobLocation } from "./location";
 
