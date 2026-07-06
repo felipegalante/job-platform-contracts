@@ -1,6 +1,6 @@
 {
   "name": "@job-platform/contract-tests",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reusable Job Platform contract test suite (validates the mock server and the private service).",
   "license": "MIT",
   "type": "module",

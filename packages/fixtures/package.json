@@ -1,6 +1,6 @@
 {
   "name": "@job-platform/fixtures",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Public demo fixtures for the Job Platform (clearly-marked demo data).",
   "license": "MIT",
   "type": "module",

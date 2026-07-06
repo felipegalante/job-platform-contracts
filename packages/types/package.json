@@ -1,6 +1,6 @@
 {
   "name": "@job-platform/types",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Stable, provider-neutral DTOs for the Job Platform catalog/search contract.",
   "license": "MIT",
   "type": "module",
