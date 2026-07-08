@@ -1,6 +1,6 @@
 {
   "name": "@job-platform/mock-server",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Fixture-backed mock Job Platform API.",
   "license": "MIT",
   "type": "module",
