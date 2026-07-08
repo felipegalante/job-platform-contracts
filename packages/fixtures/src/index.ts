@@ -329,19 +329,23 @@ export function lookupCompany(companyId: string): CompanyDetail | null {
   return DEMO_COMPANIES.find((c) => c.id === companyId) ?? null;
 }
 
+// Tokenized like a real search engine: each whitespace-separated term must
+// match somewhere in the job's text (title, company, description, skills) —
+// a multi-word query is a conjunction of terms, not one literal substring.
 function matchesQuery(detail: JobDetail, query?: string): boolean {
   if (!query) return true;
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
   const haystack = [
     detail.title,
     detail.companyName ?? "",
+    detail.descriptionText ?? "",
     ...(detail.skills ?? []),
     ...detail.requiredSkills,
   ]
     .join(" ")
     .toLowerCase();
-  return haystack.includes(q);
+  return terms.every((term) => haystack.includes(term));
 }
 
 function some<T>(values: T[] | undefined, predicate: (v: T) => boolean): boolean {
@@ -352,7 +356,10 @@ function some<T>(values: T[] | undefined, predicate: (v: T) => boolean): boolean
 // on some location of the job (parts within one entry are AND-ed; a job's
 // location list is OR-ed). Comparison is case-insensitive; free-text `raw`
 // is matched as a fallback so demo locations without structured parts work.
-function jobMatchesLocation(detail: JobDetail, entry: NonNullable<JobSearchFilters["locations"]>[number]): boolean {
+function jobMatchesLocation(
+  detail: JobDetail,
+  entry: NonNullable<JobSearchFilters["locations"]>[number],
+): boolean {
   const wanted = [entry.city, entry.region, entry.country].filter(
     (part): part is string => part != null && part.length > 0,
   );
@@ -378,9 +385,7 @@ function matchesFilters(detail: JobDetail, filters?: JobSearchFilters): boolean 
     )
   )
     return false;
-  if (
-    !some(filters.titles, (title) => detail.title.toLowerCase().includes(title.toLowerCase()))
-  )
+  if (!some(filters.titles, (title) => detail.title.toLowerCase().includes(title.toLowerCase())))
     return false;
   if (!some(filters.workArrangements, (w) => w === detail.workArrangement)) return false;
   if (!some(filters.employmentTypes, (e) => e === detail.employmentType)) return false;
