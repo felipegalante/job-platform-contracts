@@ -348,6 +348,23 @@ function some<T>(values: T[] | undefined, predicate: (v: T) => boolean): boolean
   return values === undefined || values.length === 0 || values.some(predicate);
 }
 
+// A single location filter entry matches when every part it names is present
+// on some location of the job (parts within one entry are AND-ed; a job's
+// location list is OR-ed). Comparison is case-insensitive; free-text `raw`
+// is matched as a fallback so demo locations without structured parts work.
+function jobMatchesLocation(detail: JobDetail, entry: NonNullable<JobSearchFilters["locations"]>[number]): boolean {
+  const wanted = [entry.city, entry.region, entry.country].filter(
+    (part): part is string => part != null && part.length > 0,
+  );
+  if (wanted.length === 0) return true;
+  return detail.locations.some((location) => {
+    const haystack = [location.city, location.region, location.country, location.raw]
+      .filter((part): part is string => part != null)
+      .map((part) => part.toLowerCase());
+    return wanted.every((part) => haystack.some((h) => h.includes(part.toLowerCase())));
+  });
+}
+
 function matchesFilters(detail: JobDetail, filters?: JobSearchFilters): boolean {
   if (!filters) return true;
   if (filters.onlyActive && detail.status !== "active") return false;
@@ -355,12 +372,29 @@ function matchesFilters(detail: JobDetail, filters?: JobSearchFilters): boolean 
   if (filters.salaryFloor != null && (detail.compensation?.max ?? 0) < filters.salaryFloor)
     return false;
   if (!some(filters.companyIds, (id) => id === detail.companyId)) return false;
+  if (
+    !some(filters.companyNames, (name) =>
+      (detail.companyName ?? "").toLowerCase().includes(name.toLowerCase()),
+    )
+  )
+    return false;
+  if (
+    !some(filters.titles, (title) => detail.title.toLowerCase().includes(title.toLowerCase()))
+  )
+    return false;
   if (!some(filters.workArrangements, (w) => w === detail.workArrangement)) return false;
   if (!some(filters.employmentTypes, (e) => e === detail.employmentType)) return false;
   if (!some(filters.seniorities, (s) => s === detail.seniority)) return false;
   if (!some(filters.roleFamilies, (r) => r === detail.roleFamily)) return false;
   if (!some(filters.platforms, (p) => p === detail.source.platform)) return false;
   if (!some(filters.skills, (s) => (detail.skills ?? []).includes(s))) return false;
+  if (filters.locations && filters.locations.length > 0) {
+    if (!filters.locations.some((entry) => jobMatchesLocation(detail, entry))) return false;
+  }
+  const postedAt = detail.postedAt ?? detail.firstSeenAt;
+  if (filters.postedAfter != null && postedAt < filters.postedAfter) return false;
+  if (filters.postedBefore != null && postedAt > filters.postedBefore) return false;
+  if (filters.lastSeenAfter != null && detail.lastSeenAt < filters.lastSeenAfter) return false;
   return true;
 }
 
